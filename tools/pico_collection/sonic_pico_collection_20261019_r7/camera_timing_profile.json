@@ -1,0 +1,139 @@
+{
+  "schema": "elf3_camera_latency_profile_v1",
+  "profile_id": "elf3_58_camera_only_20261116",
+  "basis": "Robot-local ROS header source age at synthetic 50Hz latest-frame snapshot; three cameras concurrently active; no model or motor commands",
+  "common_duration_s": 56.572230231,
+  "future_tolerance_ms": 2.0,
+  "state_source_max_abs_age_ms": 10.0,
+  "max_camera_receipt_age_ms": 100.0,
+  "cameras": {
+    "ego_view": {
+      "live_source_age_ms": {
+        "n": 2829,
+        "p01": 35.23071172,
+        "p05": 37.003240000000005,
+        "p50": 53.296519,
+        "p95": 67.7154344,
+        "p99": 70.46865387999999,
+        "min": 31.676924,
+        "max": 74.292766
+      },
+      "live_receipt_age_ms": {
+        "n": 2829,
+        "p01": 0.3492842,
+        "p05": 1.6244657999999998,
+        "p50": 16.472648,
+        "p95": 31.425953599999996,
+        "p99": 33.08537764,
+        "min": 0.024371,
+        "max": 36.331292
+      },
+      "header_to_callback_ms": {
+        "n": 1695,
+        "p01": 31.71351306,
+        "p05": 33.0443029,
+        "p50": 36.193672,
+        "p95": 40.3445794,
+        "p99": 41.94879478,
+        "min": 29.972767,
+        "max": 43.736633
+      },
+      "source_period_ms": 33.340179,
+      "offline_availability_lag_ms": 36.626,
+      "max_source_age_ms": 90.0,
+      "width": 640,
+      "height": 480,
+      "encoding": "bgr8"
+    },
+    "left_wrist": {
+      "live_source_age_ms": {
+        "n": 2829,
+        "p01": 40.2915738,
+        "p05": 43.2542446,
+        "p50": 59.508534,
+        "p95": 75.7641284,
+        "p99": 78.93219144,
+        "min": 40.163867,
+        "max": 79.821883
+      },
+      "live_receipt_age_ms": {
+        "n": 2829,
+        "p01": 0.5772998,
+        "p05": 2.406491,
+        "p50": 16.322125,
+        "p95": 32.9907496,
+        "p99": 35.23076387999996,
+        "min": 0.028385,
+        "max": 36.930943
+      },
+      "header_to_callback_ms": {
+        "n": 1616,
+        "p01": 36.53288435,
+        "p05": 37.40153175,
+        "p50": 42.4658675,
+        "p95": 46.5217595,
+        "p99": 48.16338209999999,
+        "min": 35.892624,
+        "max": 51.023067
+      },
+      "source_period_ms": 35.985171,
+      "offline_availability_lag_ms": 41.516,
+      "max_source_age_ms": 95.0,
+      "width": 640,
+      "height": 480,
+      "encoding": "rgb8"
+    },
+    "right_wrist": {
+      "live_source_age_ms": {
+        "n": 2829,
+        "p01": 42.69923532,
+        "p05": 43.3421896,
+        "p50": 59.667555,
+        "p95": 78.24489200000001,
+        "p99": 79.10042988,
+        "min": 39.543633,
+        "max": 79.900138
+      },
+      "live_receipt_age_ms": {
+        "n": 2829,
+        "p01": 0.38487200000000005,
+        "p05": 2.2184898,
+        "p50": 17.192745,
+        "p95": 33.096196400000004,
+        "p99": 35.67990387999998,
+        "min": 0.01133,
+        "max": 39.846272
+      },
+      "header_to_callback_ms": {
+        "n": 1616,
+        "p01": 37.121653349999995,
+        "p05": 38.376324249999996,
+        "p50": 42.780822,
+        "p95": 47.25074375,
+        "p99": 48.87338985,
+        "min": 36.216239,
+        "max": 50.348252
+      },
+      "source_period_ms": 35.987783,
+      "offline_availability_lag_ms": 41.674,
+      "max_source_age_ms": 95.0,
+      "width": 640,
+      "height": 480,
+      "encoding": "rgb8"
+    }
+  },
+  "sampling_hz": 50,
+  "inference_end_to_end_validated": false,
+  "live_inter_camera_source_spread_ms": {
+    "n": 2829,
+    "p01": 0.6432006800000107,
+    "p05": 1.6410789999999993,
+    "p50": 12.664973999999994,
+    "p95": 35.369207800000005,
+    "p99": 38.99616275999998,
+    "min": 0.5981510000000014,
+    "max": 45.148451
+  },
+  "max_inter_camera_skew_ms": 55.0,
+  "evidence_sha256": "6e90dcfa1d262deffeda48e0813c68a8e8792831e6c775ae740e65d2f146edf9"
+}

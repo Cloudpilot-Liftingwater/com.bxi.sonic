@@ -32,6 +32,10 @@ def configuration(left='dm', right='dm', left_id=None, right_id=None, *, left_bu
         output_root=str(data_root()), fps=50 if profile == 'sonic50_latest_rgb' else 30, min_episode_frames=1,
         jpeg_quality=90, queue_capacity=16, default_task_id='three_rgb_gripper_trial',
         tasks=[dict(id='three_rgb_gripper_trial', instruction=f'Diagnostic trial: three RGB cameras, left {left} / right {right} PICO teleoperation.')])
+    force = site().get('record_gripper_force_n', False)
+    if type(force) is not bool or (force and (left, right, profile) != ('bxi', 'bxi', 'sonic50_latest_rgb')):
+        raise ValueError('record_gripper_force_n requires both BXI mm grippers and sonic50_latest_rgb')
+    cfg['dataset']['record_gripper_force_n'] = force
     cfg['sequence']['history_size'] = 2048
     cfg['gripper'] = dict(enabled=True, sample_topic='/sonic/gripper_sample',
         state_joint_names=['left_gripper','right_gripper'], command_joint_names=['left_gripper','right_gripper'],

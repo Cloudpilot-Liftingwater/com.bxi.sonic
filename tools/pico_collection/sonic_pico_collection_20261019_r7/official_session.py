@@ -16,7 +16,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'gr00t_dataset'))
 import official_writer
-from contract import CAMERAS
+from contract import CAMERAS, FORCE_CONTRACT_ID
 from configure import COLLECTOR_RELEASE
 from collection_health import exception_reason, reason
 from session_protocol import atomic_json
@@ -110,6 +110,7 @@ class OfficialSession(RecordingCommands):
             sizes={k:frame['observation.images.'+k].shape for k in CAMERAS}
             self.data_exporter=self.writer_factory(self.output/'lerobot',
                 self.cfg['dataset']['tasks'][0]['instruction'],camera_shapes=sizes,online=True,record_smpl=True,
+                **({'contract_id': FORCE_CONTRACT_ID} if self.cfg['dataset'].get('record_gripper_force_n') else {}),
                 source_metadata={"gripper_identities":self.cfg["gripper"]["expected_identities"]})
         self.data_exporter.add_frame(frame)
         self.source.write(json.dumps(dict(row=self.rows, **provenance),allow_nan=False)+'\n')

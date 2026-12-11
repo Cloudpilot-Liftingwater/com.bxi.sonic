@@ -147,7 +147,7 @@ class CollectionTelemetry:
         if len(token) != 64 or not all(math.isfinite(x) for x in token):
             raise ValueError("invalid SONIC token; collection tap rejected it")
         self.emit(self.inference, {
-            "schema": 1, "inference_sequence": int(sequence),
+            "schema": 1, "inference_sequence": int(sequence), "anchor_monotonic": now,
             "model_id": policy.model_id, "model_sha256": policy.model_sha256,
             "joint_names": list(output.joints.layout.names),
             "target_position": output.joints.position.tolist(),

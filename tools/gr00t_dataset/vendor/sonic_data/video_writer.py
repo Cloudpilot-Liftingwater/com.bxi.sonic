@@ -30,6 +30,9 @@ class VideoWriter:
         self._frames = 0
         self._encode_s = self._encode_max_s = self._put_wait_s = 0.
         self._started_at = None
+        self._buffer_factory = getattr(av.VideoFrame, "from_numpy_buffer", None)
+        self._buffer_frames = self._copy_frames = 0
+        self._rgb_s = self._codec_s = self._mux_s = 0.
 
     def _assert_dimensions(self, frame: np.ndarray) -> None:
         if frame.shape != (self.height, self.width, 3) or frame.dtype != np.uint8:
@@ -78,6 +81,20 @@ class VideoWriter:
             self._start()
         self._put(frame)
 
+    def _video_frame(self, frame: np.ndarray):
+        # Exporter.add_frame already deep-copies each recording snapshot.
+        # PyAV keeps its numpy owner alive; keep that snapshot until encoding.
+        if self._buffer_factory is not None and frame.flags.c_contiguous:
+            try:
+                result = self._buffer_factory(frame, format="rgb24")
+            except (TypeError, ValueError, NotImplementedError):
+                pass  # Older PyAV/layouts retain the original copying path.
+            else:
+                self._buffer_frames += 1
+                return result
+        self._copy_frames += 1
+        return av.VideoFrame.from_ndarray(frame, format="rgb24")
+
     def _writer_worker(self) -> None:
         try:
             while True:
@@ -87,9 +104,17 @@ class VideoWriter:
                 self._assert_dimensions(frame)
                 started = time.monotonic()
                 if self._started_at is None: self._started_at = started
-                for packet in self.stream.encode(av.VideoFrame.from_ndarray(frame, format="rgb24")):
+                video_frame = self._video_frame(frame)
+                constructed = time.monotonic()
+                packets = self.stream.encode(video_frame)
+                encoded = time.monotonic()
+                for packet in packets:
                     self.container.mux(packet)
-                elapsed = time.monotonic() - started
+                muxed = time.monotonic()
+                self._rgb_s += constructed - started
+                self._codec_s += encoded - constructed
+                self._mux_s += muxed - encoded
+                elapsed = muxed - started
                 self._encode_s += elapsed
                 self._encode_max_s = max(self._encode_max_s, elapsed)
                 self._frames += 1
@@ -107,7 +132,12 @@ class VideoWriter:
         n = self._frames
         return dict(frames=n, queue=self.queue.qsize(), threads=self.thread_count,
                     encode_mean_ms=1000*self._encode_s/max(n, 1),
-                    encode_max_ms=1000*self._encode_max_s, put_wait_s=self._put_wait_s)
+                    encode_max_ms=1000*self._encode_max_s, put_wait_s=self._put_wait_s,
+                    writer_release="20261101-rgb-buffer-v1",
+                    rgb_buffer_frames=self._buffer_frames, rgb_copy_frames=self._copy_frames,
+                    rgb_build_mean_ms=1000*self._rgb_s/max(n, 1),
+                    codec_mean_ms=1000*self._codec_s/max(n, 1),
+                    mux_mean_ms=1000*self._mux_s/max(n, 1))
 
     def _flush_stream(self) -> None:
         packets = self.stream.encode()

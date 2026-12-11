@@ -1,7 +1,7 @@
 """ELF3 field adapter for the vendored NVIDIA SONIC/LeRobot writer."""
 from pathlib import Path
 
-from contract import CONTRACT_ID, COORDINATE, POSITION_UNIT, CAMERAS, FPS, SCHEMA, VECTOR_NAMES, MODEL_SHA, modality
+from contract import CONTRACT_ID, COORDINATE, POSITION_UNIT, CAMERAS, FPS, SCHEMA, FORCE_CONTRACT_ID, vector_names, MODEL_SHA, modality
 
 
 def dependencies():
@@ -16,9 +16,9 @@ def dependencies():
     return Gr00tDataExporter
 
 
-def create(path, task, *, camera_shapes=None, online=False, record_smpl=False, source_metadata=None):
+def create(path, task, *, camera_shapes=None, online=False, record_smpl=False, source_metadata=None, contract_id=CONTRACT_ID):
     features = {k: dict(dtype="float32", shape=(len(names),), names=names)
-                for k, names in VECTOR_NAMES.items()}
+                for k, names in vector_names(contract_id).items()}
     if record_smpl:
         features["teleop.smpl_pose"] = dict(dtype="float32", shape=(63,), names=[f"smpl_{i}" for i in range(63)])
     features.update({
@@ -27,11 +27,12 @@ def create(path, task, *, camera_shapes=None, online=False, record_smpl=False, s
         for name in CAMERAS
     })
     exporter = dependencies().create(
-        save_root=Path(path), fps=FPS, features=features, modality_config=modality(),
+        save_root=Path(path), fps=FPS, features=features, modality_config=modality(contract_id),
         task=task, robot_type=SCHEMA, overwrite_existing=False,
         script_config=dict(
             **(source_metadata or {}), tokenizer_sha256=MODEL_SHA,
-            adapter="elf3_ros_official_online_v1" if online else "elf3_ros_saved_source_v1", gripper_coordinate=COORDINATE, gripper_position_unit=POSITION_UNIT, contract_id=CONTRACT_ID,
+            adapter="elf3_ros_official_online_v1" if online else "elf3_ros_saved_source_v1", gripper_coordinate=COORDINATE, gripper_position_unit=POSITION_UNIT, contract_id=contract_id,
+            **({"gripper_force_unit": "N"} if contract_id == FORCE_CONTRACT_ID else {}),
             source="ELF3 ROS2 synchronized actual inference rows",
             camera_policy="latest_available_rgb_on_actual_inference_rows",
         ),

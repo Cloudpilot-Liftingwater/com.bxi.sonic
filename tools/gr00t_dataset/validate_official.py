@@ -6,8 +6,9 @@ from pathlib import Path
 
 import numpy as np
 
-from contract import CONTRACT_ID, COORDINATE, POSITION_UNIT, ABI, FPS, HORIZON, JOINTS, SCHEMA, VECTOR_NAMES
-from elf3_native_1d_config import elf3_native_1d_config as CONFIG
+from contract import CONTRACT_ID, COORDINATE, POSITION_UNIT, ABI, FPS, HORIZON, JOINTS, SCHEMA, FORCE_CONTRACT_ID, vector_names
+from dataclasses import replace
+from elf3_native_1d_config import elf3_native_1d_config as BASE_CONFIG
 
 
 def validate(path):
@@ -24,8 +25,17 @@ def validate(path):
     path = Path(path).resolve(strict=True)
     info = json.loads((path / "meta/info.json").read_text())
     contract = json.loads((path / "meta/elf3_contract.json").read_text())
+    contract_id = contract.get("contract_id")
+    vectors = vector_names(contract_id)
+    state_dim = 34
+    CONFIG = BASE_CONFIG
+    if contract_id == FORCE_CONTRACT_ID:
+        from gr00t.utils.elf3_motor_contract import FORCE_KEYS, require_dataset_gripper_mm
+        require_dataset_gripper_mm(path, expected_id=contract_id)
+        CONFIG = {**CONFIG, "state": replace(CONFIG["state"],
+                  modality_keys=[*CONFIG["state"].modality_keys, *FORCE_KEYS])}
+        state_dim = 36
     if (contract.get("gripper_coordinate") != COORDINATE
-            or contract.get("contract_id") != CONTRACT_ID
             or contract.get("gripper_position_unit") != POSITION_UNIT
             or contract.get("joint_names") != JOINTS):
         raise ValueError("Expected gripper-mm contract v2; legacy motor radians are not interchangeable")
@@ -37,7 +47,7 @@ def validate(path):
     if EMBODIMENT_TAG_TO_PROJECTOR_INDEX.get(EmbodimentTag.ELF3_NATIVE_1D.value) != ABI["projector_slot"]:
         raise ValueError("Use the existing ELF3-adapted GR00T repository with native slot14")
     statistics = calculate_dataset_statistics(
-        sorted(path.glob("data/*/*.parquet")), features=list(VECTOR_NAMES))
+        sorted(path.glob("data/*/*.parquet")), features=list(vectors))
     stored = json.loads((path / "meta/stats.json").read_text())
     for key, value in statistics.items():
         for stat, arr in value.items():
@@ -60,7 +70,7 @@ def validate(path):
     # The official training sampler must materialize genuine 40-step action chunks.
     step = extract_step_data(loader[0], 0, CONFIG, EmbodimentTag.ELF3_NATIVE_1D,
                              allow_padding=False)
-    assert sum(x.shape[-1] for x in step.states.values()) == 34
+    assert sum(x.shape[-1] for x in step.states.values()) == state_dim
     assert sum(x.shape[-1] for x in step.actions.values()) == 66
     assert all(x.shape[0] == HORIZON for x in step.actions.values())
     tag = EmbodimentTag.ELF3_NATIVE_1D.value
@@ -73,13 +83,13 @@ def validate(path):
         np.testing.assert_allclose(restored_states[key], step.states[key], atol=1e-6)
         np.testing.assert_allclose(restored_actions[key], step.actions[key], atol=1e-6)
     limits = Gr00tN1d7Config()
-    assert limits.max_state_dim >= 34 and limits.max_action_dim >= 66
+    assert limits.max_state_dim >= state_dim and limits.max_action_dim >= 66
     assert limits.action_horizon >= HORIZON
     return dict(
         status="EXISTING_ELF3_NATIVE_DATA_PATH_PASS",
         embodiment_tag=tag, projector_slot=ABI["projector_slot"], gr00t_source=list(gr00t.__path__),
         episodes=len(loader), decoded_video_frames=rows * 3, rows=rows,
-        state_shape=[1, 34], action_shape=[HORIZON, 66], views=3,
+        state_shape=[1, state_dim], action_shape=[HORIZON, 66], views=3,
         test_scope="official loader + CPU video decoding + statistics + training sampling + normalization",
         sampler_steps=int(sum(dataset.shard_lengths)), gripper_mm_normalization_roundtrip=True,
         pretrained_processor_run=False,

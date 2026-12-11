@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 import pandas as pd
 
-from contract import CAMERAS, VECTOR_NAMES
+from contract import CAMERAS, CONTRACT_ID, FORCE_CONTRACT_ID, VECTOR_NAMES, vector_names, modality
 
 
 def verify(path, session_path):
@@ -21,9 +21,15 @@ def verify(path, session_path):
                     outcome=outcome,collector_release=header['collector_release'],events=events)
     root=path/'lerobot';info=json.loads((root/'meta/info.json').read_text())
     cfg=info['script_config']
+    vectors = VECTOR_NAMES
+    with_force = cfg.get('contract_id') == FORCE_CONTRACT_ID
     if cfg.get('gripper_coordinate') == 'absolute_gripper_opening':
-        if cfg.get('gripper_position_unit') != 'mm' or cfg.get('contract_id') != 'elf3_native66_bxi_opening_mm_v2':
+        if cfg.get('gripper_position_unit') != 'mm' or cfg.get('contract_id') not in (CONTRACT_ID, FORCE_CONTRACT_ID):
             raise ValueError('Incomplete mm contract identity')
+        vectors = vector_names(cfg['contract_id'])
+        if with_force and (cfg.get('gripper_force_unit') != 'N'
+                or json.loads((root/'meta/modality.json').read_text()) != modality(FORCE_CONTRACT_ID)):
+            raise ValueError('Force-v3 raw recording has wrong units or channel order')
         unit='mm'
     elif cfg.get('gripper_coordinate') == 'absolute_motor_radians':
         unit='rad'  # Historical readback only; export/train defaults reject v1.
@@ -32,7 +38,7 @@ def verify(path, session_path):
     if len(metas)!=1 or metas[0]['length']!=n:raise ValueError('Episode metadata does not match saved rows')
     df=pd.read_parquet(next(root.glob('data/*/*.parquet')))
     if len(df)!=n:raise ValueError('Incomplete Parquet')
-    for key,names in VECTOR_NAMES.items():
+    for key,names in vectors.items():
         value=np.stack(df[key])
         if value.shape!=(n,len(names)) or not np.isfinite(value).all():raise ValueError('Bad numeric column '+key)
     videos=list(root.rglob('*.mp4'))
@@ -53,6 +59,12 @@ def verify(path, session_path):
     if discarded!=(outcome!='saved'):raise ValueError('Operator result differs from official discard flag')
     source=[json.loads(line) for line in (path/'source.jsonl').read_text().splitlines()]
     if len(source)!=n:raise ValueError('Source receipt map incomplete')
+    if with_force:
+        for i,row in enumerate(source):
+            stamps = row['force_feedback_monotonic']
+            if row['row'] != i or len(stamps) != 2 or not all(
+                    0 <= row['force_anchor_monotonic'] - ts <= .05 for ts in stamps):
+                raise ValueError(f'Invalid gripper force time at row {i}')
     pairs=[];start=None
     for event in events:
         if event['event']=='pause':start=event

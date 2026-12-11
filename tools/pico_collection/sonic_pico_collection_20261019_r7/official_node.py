@@ -28,8 +28,9 @@ from real_robot_collection.pico import PicoSubscriber, PackedSubscriber, PicoSna
 from real_robot_collection.contracts import canonicalize_named, sonic_projected_gravity
 from real_robot_collection.synchronization import decode_raw_image, quaternion_multiply_wxyz
 from real_robot_collection.gripper_identity import check_sample_identity
-from contract import CAMERAS, MODEL_SHA
+from contract import CAMERAS, MODEL_SHA, FORCE_COLUMN
 from collection_health import input_health, reason, exception_reason
+from camera_timing import load_profile, assess_snapshot
 
 
 def stamp(msg):
@@ -43,6 +44,7 @@ class Collector(Node):
                for x in cfg['gripper']['expected_identities']):
             raise ValueError('native66 mm recording requires both BXI mm profiles; DM/radian data needs its legacy contract')
         self.cfg=cfg
+        self.camera_timing_profile=load_profile(cfg.get("camera_timing_profile"))
         self.session=OfficialSession(runs_root(),data_root(),cfg)
         self.cache={}
         self.lock=threading.Lock()
@@ -142,7 +144,18 @@ class Collector(Node):
             command.append(float(sample['command']['position_mm']))
         if not np.isfinite(measured+command).all():raise ValueError('nonfinite gripper opening')
         # No 30/50ms freshness cutoff. Retain receipt/source times for offline inspection.
-        self.put('gripper',(np.array(measured),np.array(command)),raw['monotonic'])
+        if self.cfg['dataset'].get('record_gripper_force_n'):
+            force = [x.get('force_n') for x in samples]
+            stamps = [x.get('feedback_monotonic') for x in samples]
+            if not all(type(v) in (int, float) and np.isfinite(v) for v in force + stamps):
+                with self.lock:
+                    self.cache.pop('gripper', None)
+                self.counts['invalid_force_feedback'] += 1
+                return
+            gripper = (np.array(measured), np.array(command), np.asarray(force, dtype=np.float32), stamps)
+        else:
+            gripper = (np.array(measured), np.array(command))
+        self.put('gripper', gripper, raw['monotonic'])
         self.put('gripper_sources',dict(training_eligible=raw.get('training_eligible'),
             channels=[dict(side=x['side'],feedback_monotonic=x['feedback_monotonic'],
                 command_monotonic=x['command']['sent_monotonic']) for x in samples]),raw['monotonic'])
@@ -180,6 +193,12 @@ class Collector(Node):
         if missing:
             self.counts['waiting_initial_inputs']+=1
             return
+        timing=assess_snapshot(snapshot,source,received,self.camera_timing_profile)
+        if not timing['ok']:
+            self.counts['rejected_temporal_alignment']+=1
+            for problem in timing['reasons']:self.counts['timing:'+problem]+=1
+            self.get_logger().warning('COLLECTION_TIMING_REJECT='+json.dumps(timing),throttle_duration_sec=5)
+            return
         pose=self.pico.latest(); manager=self.manager.latest()
         live=(pose is not None and received-pose.received_monotonic<=.1
               and pose.stream_mode==1 and pose.calibrated
@@ -193,18 +212,29 @@ class Collector(Node):
         q=quaternion_multiply_wxyz([imu.orientation.w,imu.orientation.x,imu.orientation.y,imu.orientation.z],
             self.cfg['robot']['imu_orientation_correction_wxyz'])
         if not np.isfinite(q).all() or np.linalg.norm(q)<1e-6:raise ValueError('invalid IMU quaternion')
-        grip,gripcmd=snapshot['gripper'][0]
+        grip,gripcmd=snapshot['gripper'][0][:2]
         frame={'observation.state':np.concatenate((body,grip)).astype(np.float32),
             'observation.projected_gravity':sonic_projected_gravity(q,body).astype(np.float32),
             'action.wbc':np.concatenate((target,gripcmd)).astype(np.float32),
             'action.motion_token':token,'teleop.smpl_pose':smpl}
+        if self.cfg['dataset'].get('record_gripper_force_n'):
+            force, stamps = snapshot['gripper'][0][2:]
+            anchor = raw.get('anchor_monotonic')
+            if anchor is None or not all(0 <= anchor - t <= .05 for t in stamps):
+                self.counts['rejected_force_timing'] += 1
+                return
+            frame[FORCE_COLUMN] = force
         for key in CAMERAS:frame['observation.images.'+key]=snapshot[key][0]
         provenance=dict(inference_sequence=seq,inference_stamp_unix=source,received_monotonic=received,
+            temporal_alignment=timing,
             source_stamps={k:v[1] for k,v in snapshot.items()},
             receipt_ages_s={k:received-v[2] for k,v in snapshot.items()},
             inference_receipt_delay_s=self.get_clock().now().nanoseconds*1e-9-source,
             source_clock_domains={'gripper':'robot_monotonic','other':'ROS_header'},
             live_pose=bool(live),gripper_sources=snapshot.get('gripper_sources',(None,))[0])
+        if FORCE_COLUMN in frame:
+            provenance['force_anchor_monotonic'] = anchor
+            provenance['force_feedback_monotonic'] = stamps
         self.enqueue(('frame',(frame,provenance)))
 
     def buttons(self):

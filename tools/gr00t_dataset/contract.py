@@ -37,5 +37,20 @@ VECTOR_NAMES = {
 }
 
 
-def modality():
+FORCE_CONTRACT_ID = "elf3_native66_bxi_opening_mm_force_n_v3"
+FORCE_COLUMN = "observation.gripper_force_n"
+FORCE_NAMES = ["left_gripper_force_n", "right_gripper_force_n"]
+
+
+def vector_names(contract_id):
+    if contract_id == FORCE_CONTRACT_ID:
+        return {**VECTOR_NAMES, FORCE_COLUMN: FORCE_NAMES}
+    if contract_id != CONTRACT_ID:
+        raise ValueError(f"Unknown ELF3 dataset contract: {contract_id}")
+    return VECTOR_NAMES
+
+
+def modality(contract_id=CONTRACT_ID):
+    if contract_id == FORCE_CONTRACT_ID:
+        return json.loads((ROOT / "modality_force.json").read_text())
     return json.loads((ROOT / "modality.json").read_text())

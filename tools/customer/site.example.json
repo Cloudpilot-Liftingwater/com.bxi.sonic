@@ -16,5 +16,6 @@
   "cyclonedds_uri": "<CycloneDDS><Domain Id=\"any\"><General><Interfaces><NetworkInterface name=\"lo\" multicast=\"true\"/></Interfaces><AllowMulticast>true</AllowMulticast></General></Domain></CycloneDDS>",
   "training_export": false,
   "training_task": "",
+  "record_gripper_force_n": false,
   "capture_profile": "sonic50_latest_rgb"
 }

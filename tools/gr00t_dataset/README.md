@@ -14,6 +14,13 @@
 
 导出调用官方 `process_single_dataset`、`write_output_dataset`；无需删帧的视频逐字节复制，不再全部解码重编码。保留每路原分辨率，由训练/推理共同使用的官方Processor做图像变换。旧模型使用不同预处理时不要直接混用。
 
+## 双 BXI 夹爪力（可选）
+
+在站点 JSON 中设置 `"record_gripper_force_n": true`，并使用双 BXI 毫米夹爪和 `sonic50_latest_rgb`。
+录制器按左、右顺序写入两维 `observation.gripper_force_n`（N），只接受推理时刻之前 50 ms 内的力反馈，并记录对齐时间。
+带力 v3 合同使用 36 维模型状态、66 维动作；旧 v2 合同保持 34 维状态，两个版本应分别导出。
+带力数据的 40 步训练窗口只在连续、有效的原始记录上开始，允许的起点写入 `meta/allowed_windows.json`。
+
 ## 工作站导出
 
 使用隔离环境，避免把旧版LeRobot依赖装进ROS/GR00T训练环境：
